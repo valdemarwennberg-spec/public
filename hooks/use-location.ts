@@ -23,47 +23,77 @@ export function useLocation() {
   })
 
   useEffect(() => {
+    let resolved = false
+    const TIMEOUT_MS = 6000
+
+    // Handle case where geolocation is not supported
     if (!navigator.geolocation) {
       setState({
         coordinates: null,
         loading: false,
-        error: "Geolocation is not supported by your browser",
+        error: "Geolocation is not supported",
         cityName: null,
       })
       return
     }
 
+    // Set a fallback timeout to ensure we always stop loading
+    const timeoutId = setTimeout(() => {
+      if (!resolved) {
+        resolved = true
+        setState(prev => ({
+          ...prev,
+          loading: false,
+          error: prev.error || "Location request timed out",
+        }))
+      }
+    }, TIMEOUT_MS)
+
     navigator.geolocation.getCurrentPosition(
       async (position) => {
+        if (resolved) return
+        resolved = true
+        clearTimeout(timeoutId)
+
         const coords = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         }
         
-        // Reverse geocode to get city name
+        // Set coordinates immediately, then try to get city name
+        setState({
+          coordinates: coords,
+          loading: false,
+          error: null,
+          cityName: null,
+        })
+
+        // Reverse geocode to get city name (non-blocking)
         try {
           const response = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?lat=${coords.latitude}&lon=${coords.longitude}&format=json`
+            `https://nominatim.openstreetmap.org/reverse?lat=${coords.latitude}&lon=${coords.longitude}&format=json`,
+            { signal: AbortSignal.timeout(5000) }
           )
           const data = await response.json()
           const city = data.address?.city || data.address?.town || data.address?.village || data.address?.municipality || "your area"
           
-          setState({
-            coordinates: coords,
-            loading: false,
-            error: null,
+          setState(prev => ({
+            ...prev,
             cityName: city,
-          })
+          }))
         } catch {
-          setState({
-            coordinates: coords,
-            loading: false,
-            error: null,
+          // City name is optional, just continue without it
+          setState(prev => ({
+            ...prev,
             cityName: "your area",
-          })
+          }))
         }
       },
       (error) => {
+        if (resolved) return
+        resolved = true
+        clearTimeout(timeoutId)
+
         setState({
           coordinates: null,
           loading: false,
@@ -72,11 +102,15 @@ export function useLocation() {
         })
       },
       {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 300000, // 5 minutes
+        enableHighAccuracy: false,
+        timeout: 5000,
+        maximumAge: 600000, // 10 minutes
       }
     )
+
+    return () => {
+      clearTimeout(timeoutId)
+    }
   }, [])
 
   return state

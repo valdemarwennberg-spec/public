@@ -75,13 +75,20 @@ const activities: SearchResultItem[] = [
   { name: "Northern Lights Spot", description: "Best viewing away from city lights", category: "Nature", coordinates: { lat: 0, lng: 0 } },
 ]
 
+// Default to Stockholm if no location is available
+const DEFAULT_LOCATION = { lat: 59.3293, lng: 18.0686, name: "Stockholm" }
+
 function detectCity(input: string): { lat: number; lng: number; name: string } | null {
-  const lowered = input.toLowerCase()
-  for (const [key, data] of Object.entries(cityCoordinates)) {
-    if (lowered.includes(key)) {
-      return data
-    }
+  if (!input.trim()) return null
+  
+  const lowered = input.toLowerCase().trim()
+  
+  // First try to find the city using the municipalities data
+  const municipality = findMunicipality(lowered)
+  if (municipality) {
+    return { lat: municipality.lat, lng: municipality.lng, name: municipality.name }
   }
+  
   return null
 }
 
@@ -116,26 +123,22 @@ export function AdventureSearch({ userCoordinates, locationLoading, cityName }: 
     setTimeout(() => {
       const detectedCity = detectCity(query)
       
-      // Determine base coordinates
-      let baseCoords: { lat: number; lng: number } | null = null
-      let locationName: string | null = null
+      // Determine base coordinates - always have a fallback
+      let baseCoords: { lat: number; lng: number }
+      let locationName: string
       
       if (detectedCity) {
+        // User typed a city name - use that
         baseCoords = { lat: detectedCity.lat, lng: detectedCity.lng }
         locationName = detectedCity.name
       } else if (userCoordinates) {
+        // User has location enabled - use their coordinates
         baseCoords = { lat: userCoordinates.latitude, lng: userCoordinates.longitude }
-        locationName = cityName
-      }
-      
-      if (!baseCoords) {
-        setResult({
-          title: "Where in Sweden?",
-          items: [],
-          followUp: "Try typing a city name like Stockholm, Gothenburg, or Malmö",
-        })
-        setIsSearching(false)
-        return
+        locationName = cityName || "your area"
+      } else {
+        // No city typed and no location - default to Stockholm
+        baseCoords = { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng }
+        locationName = DEFAULT_LOCATION.name
       }
       
       const items = generateResults(baseCoords)

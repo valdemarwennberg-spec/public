@@ -140,15 +140,20 @@ export default function WanderAI() {
             Find hidden gems, spontaneous adventures & local favorites across Sweden
           </p>
           
-          {loading ? (
-            <div className="flex items-center justify-center gap-2 text-muted-foreground">
-              <Spinner className="h-4 w-4" />
-              <span className="text-sm">Finding your location...</span>
-            </div>
-          ) : cityName && (
+          {cityName ? (
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-card border border-border text-sm">
               <MapPin className="h-4 w-4 text-primary" />
               <span>Exploring near <span className="text-primary font-semibold">{cityName}</span></span>
+            </div>
+          ) : loading ? (
+            <div className="flex items-center justify-center gap-2 text-muted-foreground">
+              <Spinner className="h-4 w-4" />
+              <span className="text-sm">Getting your location for distance info...</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-card border border-border text-sm text-muted-foreground">
+              <MapPin className="h-4 w-4" />
+              <span>Type any Swedish city to explore</span>
             </div>
           )}
         </div>
