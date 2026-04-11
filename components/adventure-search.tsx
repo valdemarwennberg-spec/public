@@ -116,7 +116,6 @@ export function AdventureSearch({ userCoordinates, locationLoading, cityName }: 
   const [result, setResult] = useState<SearchResult | null>(null)
 
   const handleExplore = () => {
-    console.log("[v0] Explore clicked, query:", query)
     const detectedCity = detectCity(query)
     
     // Determine base coordinates - always have a fallback
@@ -145,14 +144,12 @@ export function AdventureSearch({ userCoordinates, locationLoading, cityName }: 
       })
     }
     
-    console.log("[v0] Setting result with", items.length, "items for", locationName)
     setResult({
       title: `Things to do in ${locationName}`,
       items,
       followUp: "Click Explore again for more spontaneous ideas!",
       location: locationName,
     })
-    console.log("[v0] Result set successfully")
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
