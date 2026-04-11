@@ -40,21 +40,35 @@ async function fetchOverpassData(
   center: { lat: number; lng: number },
   mode: "mixed" | "food" | "activity"
 ): Promise<any[]> {
-  const query = buildOverpassQuery(center, mode, 20000)
+  // Use smaller radius (3km) to reduce response size and query time
+  const query = buildOverpassQuery(center, mode, 3000)
 
-  const res = await fetch(OVERPASS_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `data=${encodeURIComponent(query)}`,
-    next: { revalidate: 3600 }, // Cache for 1 hour
-  })
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 8000) // 8 second timeout
 
-  if (!res.ok) {
-    throw new Error(`Overpass API error: ${res.status}`)
+  try {
+    const res = await fetch(OVERPASS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `data=${encodeURIComponent(query)}`,
+      cache: "no-store",
+      signal: controller.signal,
+    })
+
+    clearTimeout(timeoutId)
+
+    if (!res.ok) {
+      console.error(`Overpass API error: ${res.status}`)
+      return []
+    }
+
+    const data = await res.json()
+    return data.elements || []
+  } catch (error) {
+    clearTimeout(timeoutId)
+    console.error("Overpass fetch error:", error)
+    return [] // Return empty array on timeout/error
   }
-
-  const data = await res.json()
-  return data.elements || []
 }
 
 export async function GET(request: NextRequest) {
@@ -96,6 +110,19 @@ export async function GET(request: NextRequest) {
 
     // Map to our format
     let items = mapOverpassToItems(elements, center, cityName)
+
+    // If no results, return success with empty array (not an error)
+    if (items.length === 0) {
+      return NextResponse.json({
+        success: true,
+        query: intent.query,
+        mode: intent.mode,
+        center: { ...center, name: cityName },
+        count: 0,
+        items: [],
+        message: `No places found in ${cityName}. Try a larger city or different search term.`,
+      })
+    }
 
     // Filter by query terms
     items = filterByQuery(items, intent)

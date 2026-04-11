@@ -137,39 +137,29 @@ export function shuffleArray<T>(items: T[], seed?: number): T[] {
 export function buildOverpassQuery(
   center: { lat: number; lng: number },
   mode: "mixed" | "food" | "activity",
-  radiusMeters = 20000
+  radiusMeters = 3000
 ): string {
   const { lat, lng } = center;
 
+  // Simplified queries - only nodes, no ways/relations, to reduce response size and time
   const food = `
-    node["amenity"~"restaurant|cafe|fast_food|bar|pub"](around:${radiusMeters},${lat},${lng});
-    way["amenity"~"restaurant|cafe|fast_food|bar|pub"](around:${radiusMeters},${lat},${lng});
-    relation["amenity"~"restaurant|cafe|fast_food|bar|pub"](around:${radiusMeters},${lat},${lng});
+    node["amenity"~"restaurant|cafe|bar"](around:${radiusMeters},${lat},${lng});
   `;
 
   const activity = `
-    node["tourism"~"museum|gallery|attraction|viewpoint|zoo|theme_park|artwork"](around:${radiusMeters},${lat},${lng});
-    way["tourism"~"museum|gallery|attraction|viewpoint|zoo|theme_park|artwork"](around:${radiusMeters},${lat},${lng});
-    relation["tourism"~"museum|gallery|attraction|viewpoint|zoo|theme_park|artwork"](around:${radiusMeters},${lat},${lng});
-
-    node["leisure"~"park|nature_reserve|water_park|playground|sports_centre|marina"](around:${radiusMeters},${lat},${lng});
-    way["leisure"~"park|nature_reserve|water_park|playground|sports_centre|marina"](around:${radiusMeters},${lat},${lng});
-    relation["leisure"~"park|nature_reserve|water_park|playground|sports_centre|marina"](around:${radiusMeters},${lat},${lng});
-
-    node["natural"~"beach|peak|water"](around:${radiusMeters},${lat},${lng});
-    way["natural"~"beach|peak|water"](around:${radiusMeters},${lat},${lng});
-    relation["natural"~"beach|peak|water"](around:${radiusMeters},${lat},${lng});
+    node["tourism"~"museum|attraction|viewpoint"](around:${radiusMeters},${lat},${lng});
+    node["leisure"~"park|nature_reserve"](around:${radiusMeters},${lat},${lng});
   `;
 
   const body =
     mode === "food" ? food : mode === "activity" ? activity : `${food}\n${activity}`;
 
   return `
-    [out:json][timeout:25];
+    [out:json][timeout:10];
     (
       ${body}
     );
-    out center tags;
+    out tags 50;
   `;
 }
 
