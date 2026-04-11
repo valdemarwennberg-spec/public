@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button"
 import type { Coordinates } from "@/hooks/use-location"
 import { calculateDistance, formatDistance } from "@/hooks/use-location"
 import { findMunicipality } from "@/data/swedish-municipalities"
-import { getPlacesForCity, type Place } from "@/data/swedish-places"
+import { getPlacesForCity, getGoogleMapsUrl, swedishPlaces } from "@/data/swedish-places"
+import { parseSearchIntent, filterAndRankResults, type SearchItem } from "@/lib/parse-search-intent"
 
 interface SearchResult {
   title: string
-  items: Place[]
+  items: SearchItem[]
   followUp: string
   location?: string
 }
@@ -25,10 +26,28 @@ function detectCity(input: string): { lat: number; lng: number; name: string } |
   
   const lowered = input.toLowerCase().trim()
   
+  // Check for common city name variations
+  const cityMappings: Record<string, string> = {
+    "gothenburg": "göteborg",
+    "goteborg": "göteborg",
+    "malmö": "malmö",
+    "malmo": "malmö",
+  }
+  
+  const normalizedQuery = cityMappings[lowered] || lowered
+  
   // First try to find the city using the municipalities data
-  const municipality = findMunicipality(lowered)
+  const municipality = findMunicipality(normalizedQuery)
   if (municipality) {
     return { lat: municipality.lat, lng: municipality.lng, name: municipality.name }
+  }
+  
+  // Also check within the query for city names
+  for (const [key, value] of Object.entries(cityMappings)) {
+    if (lowered.includes(key)) {
+      const muni = findMunicipality(value)
+      if (muni) return { lat: muni.lat, lng: muni.lng, name: muni.name }
+    }
   }
   
   return null
@@ -43,50 +62,6 @@ function shuffleArray<T>(array: T[]): T[] {
   return shuffled
 }
 
-// Activity keywords mapped to categories
-const activityCategories: Record<string, string[]> = {
-  lunch: ["Restaurant", "Seafood", "Fine Dining"],
-  dinner: ["Restaurant", "Seafood", "Fine Dining"],
-  eat: ["Restaurant", "Seafood", "Fine Dining"],
-  food: ["Restaurant", "Seafood", "Fine Dining"],
-  restaurant: ["Restaurant", "Seafood", "Fine Dining"],
-  coffee: ["Coffee", "Café", "Bakery"],
-  fika: ["Café", "Coffee", "Bakery"],
-  cafe: ["Café", "Coffee", "Bakery"],
-  café: ["Café", "Coffee", "Bakery"],
-  breakfast: ["Café", "Coffee", "Bakery", "Restaurant"],
-  brunch: ["Café", "Restaurant", "Coffee"],
-  drinks: ["Bar", "Pub"],
-  bar: ["Bar", "Pub"],
-  beer: ["Bar", "Pub"],
-  pub: ["Bar", "Pub"],
-  nightlife: ["Bar", "Pub", "Music"],
-  museum: ["Museum", "History"],
-  culture: ["Museum", "History", "Culture"],
-  history: ["History", "Museum"],
-  nature: ["Nature", "Park", "Hiking", "Beach"],
-  park: ["Park", "Nature"],
-  hike: ["Hiking", "Nature"],
-  hiking: ["Hiking", "Nature"],
-  swim: ["Swimming", "Beach", "Wellness"],
-  beach: ["Beach", "Swimming"],
-  sauna: ["Wellness", "Swimming"],
-  view: ["Views", "Nature"],
-  sightseeing: ["History", "Museum", "Views", "Attraction"],
-  shopping: ["Market", "Shopping"],
-  market: ["Market"],
-}
-
-function detectActivity(input: string): string[] | null {
-  const lowered = input.toLowerCase()
-  for (const [keyword, categories] of Object.entries(activityCategories)) {
-    if (lowered.includes(keyword)) {
-      return categories
-    }
-  }
-  return null
-}
-
 interface AdventureSearchProps {
   userCoordinates: Coordinates | null
   locationLoading: boolean
@@ -99,58 +74,52 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
 
   const handleExplore = () => {
     const detectedCity = detectCity(query)
-    const detectedActivity = detectActivity(query)
+    const intent = parseSearchIntent(query)
     
-    // Determine base coordinates - always have a fallback
-    let baseCoords: { lat: number; lng: number }
+    // Determine location
     let locationName: string
+    let userLocation = userCoordinates ? { lat: userCoordinates.latitude, lng: userCoordinates.longitude } : undefined
     
     if (detectedCity) {
-      baseCoords = { lat: detectedCity.lat, lng: detectedCity.lng }
       locationName = detectedCity.name
-    } else if (userCoordinates) {
-      baseCoords = { lat: userCoordinates.latitude, lng: userCoordinates.longitude }
-      locationName = cityName || "your area"
+    } else if (cityName) {
+      locationName = cityName
     } else {
-      baseCoords = { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng }
       locationName = DEFAULT_LOCATION.name
     }
     
-    // Get real places for this city
-    let allPlaces = getPlacesForCity(locationName, baseCoords)
+    // Get places for the city
+    let cityPlaces = getPlacesForCity(locationName)
     
-    // Filter by activity if detected
-    if (detectedActivity) {
-      const filtered = allPlaces.filter(place => 
-        detectedActivity.some(cat => place.category.toLowerCase().includes(cat.toLowerCase()))
-      )
-      // Only use filtered if we have results, otherwise show all
-      if (filtered.length > 0) {
-        allPlaces = filtered
+    // Use the intent-based filtering and ranking if there's a query
+    let rankedResults: SearchItem[]
+    if (query.trim()) {
+      // Use the advanced search intent parsing
+      const ranked = filterAndRankResults(cityPlaces, intent, userLocation)
+      rankedResults = ranked.map(r => r.item)
+      
+      // If no results matched, fall back to all places from that city
+      if (rankedResults.length === 0) {
+        rankedResults = shuffleArray(cityPlaces)
       }
+    } else {
+      // No query - just shuffle all places from the city
+      rankedResults = shuffleArray(cityPlaces)
     }
     
-    // Shuffle and pick 5 random places
-    const items = shuffleArray(allPlaces).slice(0, 5)
+    // Take top 5 results
+    const items = rankedResults.slice(0, 5)
     
-    // Sort by distance if we have user coordinates
-    if (userCoordinates) {
-      items.sort((a, b) => {
-        const distA = calculateDistance(userCoordinates.latitude, userCoordinates.longitude, a.coordinates.lat, a.coordinates.lng)
-        const distB = calculateDistance(userCoordinates.latitude, userCoordinates.longitude, b.coordinates.lat, b.coordinates.lng)
-        return distA - distB
-      })
-    }
-    
-    // Create a contextual title based on activity
-    let title = `Things to do in ${locationName}`
-    if (detectedActivity) {
-      const activityWord = Object.entries(activityCategories).find(([keyword]) => 
-        query.toLowerCase().includes(keyword)
-      )?.[0]
-      if (activityWord) {
-        title = `${activityWord.charAt(0).toUpperCase() + activityWord.slice(1)} spots in ${locationName}`
-      }
+    // Create contextual title
+    let title = `Discover ${locationName}`
+    if (intent.mealIntent) {
+      const mealLabel = intent.mealIntent.charAt(0).toUpperCase() + intent.mealIntent.slice(1)
+      title = `${mealLabel} spots in ${locationName}`
+    } else if (intent.activityTags.length > 0) {
+      const activityLabel = intent.activityTags[0].charAt(0).toUpperCase() + intent.activityTags[0].slice(1)
+      title = `${activityLabel} in ${locationName}`
+    } else if (intent.typeIntent.includes("restaurant") || intent.typeIntent.includes("cafe")) {
+      title = `Places to eat in ${locationName}`
     }
     
     setResult({
@@ -188,7 +157,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Stockholm, Gothenburg, Uppsala..."
+              placeholder="lunch in Stockholm, coffee in Malmö, museum..."
               className="pl-10 bg-input border-border h-11"
             />
           </div>
@@ -229,47 +198,49 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
             {result.items.length > 0 ? (
               <ul className="space-y-3">
                 {result.items.map((item, index) => {
-                  const distance = userCoordinates
+                  const distance = userCoordinates && item.latitude && item.longitude
                     ? formatDistance(calculateDistance(
                         userCoordinates.latitude,
                         userCoordinates.longitude,
-                        item.coordinates.lat,
-                        item.coordinates.lng
+                        item.latitude,
+                        item.longitude
                       ))
                     : null
 
+                  const googleUrl = getGoogleMapsUrl(item)
+
                   return (
-                    <li key={index} className="flex items-start justify-between gap-3 p-3 rounded-md bg-card border border-border hover:border-primary/30 transition-colors">
+                    <li key={item.id} className="flex items-start justify-between gap-3 p-3 rounded-md bg-card border border-border hover:border-primary/30 transition-colors">
                       <div className="flex items-start gap-3 flex-1 min-w-0">
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-primary/10 text-primary text-xs font-bold">{index + 1}</span>
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <a
-                              href={item.googleUrl}
+                              href={googleUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="font-semibold text-foreground hover:text-primary transition-colors"
                             >
                               {item.name}
                             </a>
-                            {item.rating && (
-                              <span className="inline-flex items-center gap-1 text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded">
-                                <Star className="h-3 w-3 fill-primary" />
-                                {item.rating}
-                              </span>
-                            )}
                             <a
-                              href={item.googleUrl}
+                              href={googleUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
                             >
-                              <span>Google Maps</span>
+                              <Star className="h-3 w-3" />
+                              <span>Reviews</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           </div>
                           <p className="text-sm text-muted-foreground">{item.description}</p>
-                          <span className="inline-block text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-md">{item.category}</span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="inline-block text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-md">{item.type}</span>
+                            {item.categories && item.categories.map(cat => (
+                              <span key={cat} className="inline-block text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-md">{cat}</span>
+                            ))}
+                          </div>
                         </div>
                       </div>
                       {distance && (
@@ -283,7 +254,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                 })}
               </ul>
             ) : (
-              <p className="text-muted-foreground text-center py-4">{result.followUp}</p>
+              <p className="text-muted-foreground text-center py-4">No results found. Try a different search!</p>
             )}
             
             {result.items.length > 0 && (
