@@ -20,6 +20,22 @@ export type DiscoveryItem = {
   distanceKm?: number;
 };
 
+// SearchItem type for static data with latitude/longitude
+export type SearchItem = {
+  id: string;
+  name: string;
+  city: string;
+  type: string;
+  categories: string[];
+  tags: string[];
+  description: string;
+  latitude: number;
+  longitude: number;
+  rating?: number;
+  googleUrl?: string;
+  distanceKm?: number;
+};
+
 export type SearchIntent = {
   query: string;
   cityText?: string;

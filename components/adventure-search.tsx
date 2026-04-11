@@ -6,11 +6,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import type { Coordinates } from "@/hooks/use-location"
-import type { DiscoveryItem } from "@/lib/parse-search-intent"
+import type { SearchItem } from "@/lib/parse-search-intent"
+
+// Extended item with distance
+interface PlaceItem extends SearchItem {
+  distanceKm?: number
+}
 
 interface SearchResult {
   title: string
-  items: DiscoveryItem[]
+  items: PlaceItem[]
   center: { lat: number; lng: number; name: string }
 }
 
@@ -20,7 +25,7 @@ interface AdventureSearchProps {
   cityName: string | null
 }
 
-function getGoogleMapsUrl(item: DiscoveryItem): string {
+function getGoogleMapsUrl(item: PlaceItem): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name + ", " + item.city + ", Sweden")}`
 }
 
@@ -170,29 +175,34 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <a
-                              href={googleUrl}
+                              href={item.googleUrl || googleUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="font-semibold text-foreground hover:text-primary transition-colors"
                             >
                               {item.name}
                             </a>
+                            {item.rating && (
+                              <span className="inline-flex items-center gap-1 text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded">
+                                <Star className="h-3 w-3 fill-primary" />
+                                {item.rating}
+                              </span>
+                            )}
                             <a
-                              href={googleUrl}
+                              href={item.googleUrl || googleUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
                             >
-                              <Star className="h-3 w-3" />
-                              <span>Reviews</span>
+                              <span>Google Maps</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           </div>
                           <p className="text-sm text-muted-foreground">{item.description}</p>
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="inline-block text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-md capitalize">{item.type}</span>
-                            {item.tags.slice(0, 3).map(tag => (
-                              <span key={tag} className="inline-block text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-md">{tag}</span>
+                            {item.categories && item.categories.slice(0, 2).map(cat => (
+                              <span key={cat} className="inline-block text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-md">{cat}</span>
                             ))}
                           </div>
                         </div>
