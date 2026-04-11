@@ -43,6 +43,50 @@ function shuffleArray<T>(array: T[]): T[] {
   return shuffled
 }
 
+// Activity keywords mapped to categories
+const activityCategories: Record<string, string[]> = {
+  lunch: ["Restaurant", "Seafood", "Fine Dining"],
+  dinner: ["Restaurant", "Seafood", "Fine Dining"],
+  eat: ["Restaurant", "Seafood", "Fine Dining"],
+  food: ["Restaurant", "Seafood", "Fine Dining"],
+  restaurant: ["Restaurant", "Seafood", "Fine Dining"],
+  coffee: ["Coffee", "Café", "Bakery"],
+  fika: ["Café", "Coffee", "Bakery"],
+  cafe: ["Café", "Coffee", "Bakery"],
+  café: ["Café", "Coffee", "Bakery"],
+  breakfast: ["Café", "Coffee", "Bakery", "Restaurant"],
+  brunch: ["Café", "Restaurant", "Coffee"],
+  drinks: ["Bar", "Pub"],
+  bar: ["Bar", "Pub"],
+  beer: ["Bar", "Pub"],
+  pub: ["Bar", "Pub"],
+  nightlife: ["Bar", "Pub", "Music"],
+  museum: ["Museum", "History"],
+  culture: ["Museum", "History", "Culture"],
+  history: ["History", "Museum"],
+  nature: ["Nature", "Park", "Hiking", "Beach"],
+  park: ["Park", "Nature"],
+  hike: ["Hiking", "Nature"],
+  hiking: ["Hiking", "Nature"],
+  swim: ["Swimming", "Beach", "Wellness"],
+  beach: ["Beach", "Swimming"],
+  sauna: ["Wellness", "Swimming"],
+  view: ["Views", "Nature"],
+  sightseeing: ["History", "Museum", "Views", "Attraction"],
+  shopping: ["Market", "Shopping"],
+  market: ["Market"],
+}
+
+function detectActivity(input: string): string[] | null {
+  const lowered = input.toLowerCase()
+  for (const [keyword, categories] of Object.entries(activityCategories)) {
+    if (lowered.includes(keyword)) {
+      return categories
+    }
+  }
+  return null
+}
+
 interface AdventureSearchProps {
   userCoordinates: Coordinates | null
   locationLoading: boolean
@@ -55,6 +99,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
 
   const handleExplore = () => {
     const detectedCity = detectCity(query)
+    const detectedActivity = detectActivity(query)
     
     // Determine base coordinates - always have a fallback
     let baseCoords: { lat: number; lng: number }
@@ -72,7 +117,18 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
     }
     
     // Get real places for this city
-    const allPlaces = getPlacesForCity(locationName, baseCoords)
+    let allPlaces = getPlacesForCity(locationName, baseCoords)
+    
+    // Filter by activity if detected
+    if (detectedActivity) {
+      const filtered = allPlaces.filter(place => 
+        detectedActivity.some(cat => place.category.toLowerCase().includes(cat.toLowerCase()))
+      )
+      // Only use filtered if we have results, otherwise show all
+      if (filtered.length > 0) {
+        allPlaces = filtered
+      }
+    }
     
     // Shuffle and pick 5 random places
     const items = shuffleArray(allPlaces).slice(0, 5)
@@ -86,8 +142,19 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
       })
     }
     
+    // Create a contextual title based on activity
+    let title = `Things to do in ${locationName}`
+    if (detectedActivity) {
+      const activityWord = Object.entries(activityCategories).find(([keyword]) => 
+        query.toLowerCase().includes(keyword)
+      )?.[0]
+      if (activityWord) {
+        title = `${activityWord.charAt(0).toUpperCase() + activityWord.slice(1)} spots in ${locationName}`
+      }
+    }
+    
     setResult({
-      title: `Things to do in ${locationName}`,
+      title,
       items,
       followUp: "Click Explore again for more ideas!",
       location: locationName,
@@ -110,7 +177,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
           <span>Discover something spontaneous</span>
         </CardTitle>
         <p className="text-sm text-muted-foreground mt-2">
-          Try typing any city or activity
+          Try typing any city or activity 🇸🇪
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
