@@ -5,7 +5,6 @@ import { Search, Compass, MapPin, Sparkles, Shuffle } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import type { Coordinates } from "@/hooks/use-location"
 import { calculateDistance, formatDistance } from "@/hooks/use-location"
 import { findMunicipality } from "@/data/swedish-municipalities"
@@ -115,52 +114,42 @@ interface AdventureSearchProps {
 export function AdventureSearch({ userCoordinates, locationLoading, cityName }: AdventureSearchProps) {
   const [query, setQuery] = useState("")
   const [result, setResult] = useState<SearchResult | null>(null)
-  const [isSearching, setIsSearching] = useState(false)
 
   const handleExplore = () => {
-    setIsSearching(true)
+    const detectedCity = detectCity(query)
     
-    setTimeout(() => {
-      const detectedCity = detectCity(query)
-      
-      // Determine base coordinates - always have a fallback
-      let baseCoords: { lat: number; lng: number }
-      let locationName: string
-      
-      if (detectedCity) {
-        // User typed a city name - use that
-        baseCoords = { lat: detectedCity.lat, lng: detectedCity.lng }
-        locationName = detectedCity.name
-      } else if (userCoordinates) {
-        // User has location enabled - use their coordinates
-        baseCoords = { lat: userCoordinates.latitude, lng: userCoordinates.longitude }
-        locationName = cityName || "your area"
-      } else {
-        // No city typed and no location - default to Stockholm
-        baseCoords = { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng }
-        locationName = DEFAULT_LOCATION.name
-      }
-      
-      const items = generateResults(baseCoords)
-      
-      // Sort by distance if we have user coordinates
-      if (userCoordinates) {
-        items.sort((a, b) => {
-          const distA = calculateDistance(userCoordinates.latitude, userCoordinates.longitude, a.coordinates.lat, a.coordinates.lng)
-          const distB = calculateDistance(userCoordinates.latitude, userCoordinates.longitude, b.coordinates.lat, b.coordinates.lng)
-          return distA - distB
-        })
-      }
-      
-      setResult({
-        title: locationName ? `Things to do in ${locationName}` : "Things to do nearby",
-        items,
-        followUp: "Click Explore again for more spontaneous ideas!",
-        location: locationName || undefined,
+    // Determine base coordinates - always have a fallback
+    let baseCoords: { lat: number; lng: number }
+    let locationName: string
+    
+    if (detectedCity) {
+      baseCoords = { lat: detectedCity.lat, lng: detectedCity.lng }
+      locationName = detectedCity.name
+    } else if (userCoordinates) {
+      baseCoords = { lat: userCoordinates.latitude, lng: userCoordinates.longitude }
+      locationName = cityName || "your area"
+    } else {
+      baseCoords = { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng }
+      locationName = DEFAULT_LOCATION.name
+    }
+    
+    const items = generateResults(baseCoords)
+    
+    // Sort by distance if we have user coordinates
+    if (userCoordinates) {
+      items.sort((a, b) => {
+        const distA = calculateDistance(userCoordinates.latitude, userCoordinates.longitude, a.coordinates.lat, a.coordinates.lng)
+        const distB = calculateDistance(userCoordinates.latitude, userCoordinates.longitude, b.coordinates.lat, b.coordinates.lng)
+        return distA - distB
       })
-      
-      setIsSearching(false)
-    }, 400)
+    }
+    
+    setResult({
+      title: `Things to do in ${locationName}`,
+      items,
+      followUp: "Click Explore again for more spontaneous ideas!",
+      location: locationName,
+    })
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -196,26 +185,14 @@ export function AdventureSearch({ userCoordinates, locationLoading, cityName }: 
           </div>
           <Button
             onClick={handleExplore}
-            disabled={isSearching}
             className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-6 gap-2 h-11"
           >
-            {isSearching ? (
-              <Spinner className="h-4 w-4" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
+            <Sparkles className="h-4 w-4" />
             Explore
           </Button>
         </div>
 
-        {locationLoading && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner className="h-3 w-3" />
-            <span>Finding your location for distance info...</span>
-          </div>
-        )}
-
-        {!locationLoading && userCoordinates && (
+        {userCoordinates && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <MapPin className="h-3 w-3 text-primary" />
             <span>Distances calculated from your location</span>
