@@ -185,11 +185,34 @@ export default function HomePage() {
             </button>
             
             <div className="flex items-center gap-3">
-              {locationStatus === "granted" && (
-                <div className="hidden sm:flex items-center gap-1.5 text-sm text-muted-foreground bg-secondary px-3 py-1.5 rounded-full">
-                  <Navigation className="h-3.5 w-3.5 text-primary" />
+              {locationStatus === "granted" && userLocation && (
+                <div className="hidden sm:flex items-center gap-1.5 text-sm text-[#006AA7] bg-[#006AA7]/10 px-3 py-1.5 rounded-full">
+                  <Navigation className="h-3.5 w-3.5" />
                   <span>Location active</span>
                 </div>
+              )}
+              {locationStatus === "denied" && (
+                <button 
+                  onClick={() => {
+                    if ("geolocation" in navigator) {
+                      navigator.geolocation.getCurrentPosition(
+                        (position) => {
+                          setUserLocation({
+                            lat: position.coords.latitude,
+                            lon: position.coords.longitude,
+                          })
+                          setLocationStatus("granted")
+                        },
+                        () => setLocationStatus("denied"),
+                        { timeout: 10000, enableHighAccuracy: false }
+                      )
+                    }
+                  }}
+                  className="hidden sm:flex items-center gap-1.5 text-sm text-muted-foreground bg-secondary hover:bg-secondary/80 px-3 py-1.5 rounded-full transition-colors"
+                >
+                  <Navigation className="h-3.5 w-3.5" />
+                  <span>Enable location</span>
+                </button>
               )}
             </div>
           </div>
@@ -323,8 +346,18 @@ export default function HomePage() {
                   <h3 className="text-lg font-semibold text-foreground">
                     {results.resultCount} places in {results.location.name}
                   </h3>
-                  <p className="text-sm text-muted-foreground">
-                    {userLocation ? "Distances from your location" : `Distances from ${results.location.name} center`}
+                  <p className="text-sm text-muted-foreground flex items-center gap-1.5">
+                    {userLocation ? (
+                      <>
+                        <Navigation className="h-3.5 w-3.5 text-[#006AA7]" />
+                        <span>Distances from your location</span>
+                      </>
+                    ) : (
+                      <>
+                        <MapPin className="h-3.5 w-3.5" />
+                        <span>Distances from {results.location.name} center</span>
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
