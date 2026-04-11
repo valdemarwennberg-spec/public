@@ -177,15 +177,27 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-primary/10 text-primary text-xs font-bold">{index + 1}</span>
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-foreground">{item.name}</span>
                             <a
                               href={item.googleUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs text-primary hover:text-primary/80 transition-colors"
+                              className="font-semibold text-foreground hover:text-primary transition-colors"
                             >
-                              <Star className="h-3 w-3" />
-                              <span>Reviews</span>
+                              {item.name}
+                            </a>
+                            {item.rating && (
+                              <span className="inline-flex items-center gap-1 text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded">
+                                <Star className="h-3 w-3 fill-primary" />
+                                {item.rating}
+                              </span>
+                            )}
+                            <a
+                              href={item.googleUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
+                            >
+                              <span>Google Maps</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           </div>
