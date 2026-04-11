@@ -1,6 +1,6 @@
 "use client"
 
-import { Utensils, Coffee, Sunset, MapPin, TreePine, ShoppingBag, Mountain, Waves } from "lucide-react"
+import { Utensils, Coffee, Landmark, MapPin, TreePine, Camera, Waves } from "lucide-react"
 import { AdventureSearch } from "@/components/adventure-search"
 import { GemCard } from "@/components/gem-card"
 import { CtaBanner } from "@/components/cta-banner"
@@ -13,72 +13,130 @@ interface HiddenGem {
   description: string
   category: string
   coordinates: { lat: number; lng: number }
+  googleUrl: string
 }
 
-const baseHiddenGems: HiddenGem[] = [
+// Real Swedish hidden gems
+const stockholmGems: HiddenGem[] = [
   {
     icon: Coffee,
-    title: "Forest Trail Cafe",
-    description: "Cozy fika spot with homemade cinnamon buns",
+    title: "Café Saturnus",
+    description: "Famous for Stockholm's largest cinnamon buns",
     category: "Fika",
-    coordinates: { lat: 59.3293, lng: 18.0686 },
+    coordinates: { lat: 59.3420, lng: 18.0743 },
+    googleUrl: "https://www.google.com/maps/search/Café+Saturnus+Stockholm+Sweden",
   },
   {
-    icon: Sunset,
-    title: "Sunset Cliffs",
-    description: "Best archipelago views at golden hour",
+    icon: Landmark,
+    title: "Monteliusvägen",
+    description: "Scenic cliffside walk with panoramic city views",
     category: "Views",
-    coordinates: { lat: 59.3500, lng: 18.1200 },
+    coordinates: { lat: 59.3203, lng: 18.0591 },
+    googleUrl: "https://www.google.com/maps/search/Monteliusvägen+Stockholm+Sweden",
   },
   {
     icon: Utensils,
-    title: "Neighborhood Tavern",
-    description: "Classic Swedish husmanskost with local ingredients",
+    title: "Pelikan",
+    description: "Iconic Swedish tavern serving husmanskost since 1904",
     category: "Restaurant",
-    coordinates: { lat: 59.3100, lng: 18.0500 },
+    coordinates: { lat: 59.3148, lng: 18.0758 },
+    googleUrl: "https://www.google.com/maps/search/Pelikan+Restaurant+Stockholm+Sweden",
   },
   {
     icon: TreePine,
-    title: "Secret Forest Path",
-    description: "Nature walk away from the tourist crowds",
+    title: "Tyresta National Park",
+    description: "Ancient forest just 20 minutes from the city",
     category: "Nature",
-    coordinates: { lat: 59.3400, lng: 18.0300 },
+    coordinates: { lat: 59.1750, lng: 18.2500 },
+    googleUrl: "https://www.google.com/maps/search/Tyresta+National+Park+Sweden",
   },
   {
-    icon: ShoppingBag,
-    title: "Hidden Flea Market",
-    description: "Vintage finds & local crafts",
-    category: "Shopping",
-    coordinates: { lat: 59.3200, lng: 18.0700 },
-  },
-  {
-    icon: Mountain,
-    title: "Viewpoint Hill",
-    description: "Panoramic views over the entire city",
-    category: "Views",
-    coordinates: { lat: 59.3600, lng: 18.0400 },
+    icon: Camera,
+    title: "Fotografiska",
+    description: "World-class photography museum with rooftop views",
+    category: "Museum",
+    coordinates: { lat: 59.3178, lng: 18.0856 },
+    googleUrl: "https://www.google.com/maps/search/Fotografiska+Stockholm+Sweden",
   },
   {
     icon: Waves,
-    title: "Secret Swimming Rock",
-    description: "Hidden bathing spot with crystal clear water",
-    category: "Swimming",
-    coordinates: { lat: 59.3350, lng: 18.1500 },
+    title: "Hellasgården",
+    description: "Lakeside sauna and nature reserve for swimming",
+    category: "Wellness",
+    coordinates: { lat: 59.2864, lng: 18.1650 },
+    googleUrl: "https://www.google.com/maps/search/Hellasgården+Stockholm+Sweden",
   },
 ]
 
-function getGemsWithDistance(gems: HiddenGem[], userCoords: Coordinates | null) {
-  if (!userCoords) return gems.slice(0, 3)
+const gothenburgGems: HiddenGem[] = [
+  {
+    icon: Coffee,
+    title: "Da Matteo",
+    description: "Award-winning specialty coffee roasters",
+    category: "Coffee",
+    coordinates: { lat: 57.7033, lng: 11.9641 },
+    googleUrl: "https://www.google.com/maps/search/Da+Matteo+Gothenburg+Sweden",
+  },
+  {
+    icon: Landmark,
+    title: "Haga",
+    description: "Charming historic neighborhood with wooden houses",
+    category: "History",
+    coordinates: { lat: 57.6983, lng: 11.9538 },
+    googleUrl: "https://www.google.com/maps/search/Haga+Gothenburg+Sweden",
+  },
+  {
+    icon: Utensils,
+    title: "Feskekôrka",
+    description: "Iconic fish market shaped like a church",
+    category: "Seafood",
+    coordinates: { lat: 57.6996, lng: 11.9549 },
+    googleUrl: "https://www.google.com/maps/search/Feskekôrka+Gothenburg+Sweden",
+  },
+]
+
+const malmoGems: HiddenGem[] = [
+  {
+    icon: Waves,
+    title: "Ribersborgs Kallbadhus",
+    description: "Historic ocean bathhouse with sauna",
+    category: "Wellness",
+    coordinates: { lat: 55.6086, lng: 12.9587 },
+    googleUrl: "https://www.google.com/maps/search/Ribersborgs+Kallbadhus+Malmö+Sweden",
+  },
+  {
+    icon: Landmark,
+    title: "Turning Torso",
+    description: "Iconic twisted skyscraper viewpoint",
+    category: "Views",
+    coordinates: { lat: 55.6129, lng: 12.9756 },
+    googleUrl: "https://www.google.com/maps/search/Turning+Torso+Malmö+Sweden",
+  },
+  {
+    icon: Coffee,
+    title: "Lilla Kafferosteriet",
+    description: "Tiny specialty coffee roastery gem",
+    category: "Coffee",
+    coordinates: { lat: 55.6047, lng: 13.0015 },
+    googleUrl: "https://www.google.com/maps/search/Lilla+Kafferosteriet+Malmö+Sweden",
+  },
+]
+
+function getGemsForLocation(userCoords: Coordinates | null, cityName: string | null) {
+  let baseGems = stockholmGems // Default to Stockholm
   
-  const adjustedGems = gems.map(gem => ({
-    ...gem,
-    coordinates: {
-      lat: userCoords.latitude + (Math.random() - 0.5) * 0.04,
-      lng: userCoords.longitude + (Math.random() - 0.5) * 0.04,
+  if (cityName) {
+    const lower = cityName.toLowerCase()
+    if (lower.includes("göteborg") || lower.includes("gothenburg")) {
+      baseGems = gothenburgGems
+    } else if (lower.includes("malmö") || lower.includes("malmo")) {
+      baseGems = malmoGems
     }
-  }))
+  }
   
-  return adjustedGems
+  if (!userCoords) return baseGems.slice(0, 3)
+  
+  return baseGems
     .map(gem => ({
       ...gem,
       distance: calculateDistance(
@@ -105,7 +163,7 @@ function SwedishCross({ className }: { className?: string }) {
 
 export default function WanderAI() {
   const { coordinates, loading, cityName } = useLocation()
-  const gems = getGemsWithDistance(baseHiddenGems, coordinates)
+  const gems = getGemsForLocation(coordinates, cityName)
 
   return (
     <div className="min-h-screen bg-background">
@@ -174,7 +232,7 @@ export default function WanderAI() {
             <div className="h-px flex-1 bg-border" />
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <span className="text-primary text-xl">&#10022;</span>
-              {coordinates ? "Hidden Gems Near You" : "Hidden Gems to Discover"}
+              {coordinates ? "Hidden Gems Near You" : "Popular Hidden Gems"}
             </h2>
             <div className="h-px flex-1 bg-border" />
           </div>
@@ -186,6 +244,7 @@ export default function WanderAI() {
                 title={gem.title}
                 description={gem.description}
                 category={gem.category}
+                googleUrl={gem.googleUrl}
                 distance={coordinates && 'distance' in gem ? formatDistance(gem.distance as number) : undefined}
               />
             ))}
