@@ -7,8 +7,8 @@ const _geist = Geist({ subsets: ["latin"] });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: 'Wander AI - Explore Sweden',
-  description: 'Discover hidden gems, spontaneous adventures & local favorites across Sweden. Your AI travel companion for authentic Swedish experiences.',
+  title: 'Visit Sweden - Discover Cities, Activities & Restaurants',
+  description: 'Your smart Swedish travel guide. Find things to do, restaurants, attractions and activities across all of Sweden with distances and reviews.',
   generator: 'v0.app',
   icons: {
     icon: [
