@@ -10,6 +10,8 @@ export type SearchItem = {
   description?: string;
   latitude?: number;
   longitude?: number;
+  googleUrl?: string;
+  rating?: number;
 };
 
 export type UserLocation = {
@@ -21,9 +23,8 @@ export type SearchIntent = {
   rawQuery: string;
   normalizedQuery: string;
   city?: string;
-  mealIntent?: "breakfast" | "lunch" | "brunch" | "dinner" | "coffee";
-  typeIntent?: ItemType[];
-  activityTags: string[];
+  isRestaurantSearch: boolean;
+  isActivitySearch: boolean;
   freeText: string[];
 };
 
@@ -31,36 +32,71 @@ const KNOWN_CITIES = [
   "stockholm",
   "göteborg",
   "goteborg",
+  "gothenburg",
   "malmö",
   "malmo",
   "uppsala",
   "åre",
   "are",
-  "visby",
   "lund",
+  "visby",
   "helsingborg",
-  "kiruna",
   "örebro",
   "orebro",
   "umeå",
   "umea",
+  "kiruna",
+  "västerås",
+  "vasteras",
+  "linköping",
+  "linkoping",
+  "norrköping",
+  "norrkoping",
+  "jönköping",
+  "jonkoping",
+  "gävle",
+  "gavle",
+  "växjö",
+  "vaxjo",
+  "halmstad",
+  "kalmar",
+  "karlstad",
+  "sundsvall",
+  "luleå",
+  "lulea",
+  "östersund",
+  "ostersund",
+  "falun",
+  "eskilstuna",
+  "trollhättan",
+  "trollhattan",
+  "skellefteå",
+  "skelleftea",
+  "borås",
+  "boras",
+  "sigtuna",
+  "ystad",
+  "mora",
 ];
 
-const RESTAURANT_KEYWORDS = [
-  "restaurant",
-  "food",
-  "eat",
+const RESTAURANT_TERMS = [
   "lunch",
   "dinner",
   "brunch",
   "breakfast",
-  "café",
+  "restaurant",
+  "food",
+  "eat",
   "cafe",
+  "café",
   "coffee",
+  "fika",
   "bar",
+  "pub",
+  "drinks",
 ];
 
-const ACTIVITY_KEYWORDS = [
+const ACTIVITY_TERMS = [
   "museum",
   "spa",
   "hiking",
@@ -70,60 +106,52 @@ const ACTIVITY_KEYWORDS = [
   "nightlife",
   "shopping",
   "adventure",
-  "beach",
   "ski",
+  "beach",
   "wellness",
   "outdoor",
+  "activity",
+  "activities",
+  "sightseeing",
+  "culture",
+  "history",
+  "park",
+  "swim",
+  "sauna",
 ];
 
 export function parseSearchIntent(query: string): SearchIntent {
   const normalizedQuery = query.trim().toLowerCase();
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
 
-  const detectedCity = tokens.find((t) => KNOWN_CITIES.includes(t));
+  const city = tokens.find((token) => KNOWN_CITIES.includes(token));
 
-  let mealIntent: SearchIntent["mealIntent"];
-  if (tokens.includes("breakfast")) mealIntent = "breakfast";
-  else if (tokens.includes("lunch")) mealIntent = "lunch";
-  else if (tokens.includes("brunch")) mealIntent = "brunch";
-  else if (tokens.includes("dinner")) mealIntent = "dinner";
-  else if (tokens.includes("coffee") || tokens.includes("café") || tokens.includes("cafe")) {
-    mealIntent = "coffee";
-  }
+  const isRestaurantSearch = tokens.some((token) =>
+    RESTAURANT_TERMS.includes(token)
+  );
 
-  const hasRestaurantIntent = tokens.some((t) => RESTAURANT_KEYWORDS.includes(t));
-  const matchedActivityTags = tokens.filter((t) => ACTIVITY_KEYWORDS.includes(t));
-
-  let typeIntent: ItemType[] = [];
-
-  if (hasRestaurantIntent || mealIntent) {
-    typeIntent.push("restaurant", "cafe");
-  }
-
-  if (matchedActivityTags.length > 0) {
-    typeIntent.push("activity", "attraction");
-  }
-
-  if (typeIntent.length === 0) {
-    typeIntent = ["activity", "attraction", "restaurant", "cafe"];
-  }
+  const isActivitySearch = tokens.some((token) =>
+    ACTIVITY_TERMS.includes(token)
+  );
 
   const freeText = tokens.filter(
-    (t) => t !== detectedCity && !RESTAURANT_KEYWORDS.includes(t) && !ACTIVITY_KEYWORDS.includes(t)
+    (token) =>
+      token !== city &&
+      !RESTAURANT_TERMS.includes(token) &&
+      !ACTIVITY_TERMS.includes(token)
   );
 
   return {
     rawQuery: query,
     normalizedQuery,
-    city: detectedCity,
-    mealIntent,
-    typeIntent: [...new Set(typeIntent)],
-    activityTags: matchedActivityTags,
+    city,
+    isRestaurantSearch,
+    isActivitySearch,
     freeText,
   };
 }
 
-function toRadians(value: number): number {
+function toRad(value: number): number {
   return (value * Math.PI) / 180;
 }
 
@@ -133,85 +161,92 @@ export function calculateDistanceKm(
 ): number | null {
   if (to.latitude == null || to.longitude == null) return null;
 
-  const earthRadiusKm = 6371;
-  const dLat = toRadians(to.latitude - from.lat);
-  const dLng = toRadians(to.longitude - from.lng);
+  const R = 6371;
+  const dLat = toRad(to.latitude - from.lat);
+  const dLng = toRad(to.longitude - from.lng);
 
   const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRadians(from.lat)) *
-      Math.cos(toRadians(to.latitude)) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(from.lat)) *
+      Math.cos(toRad(to.latitude)) *
+      Math.sin(dLng / 2) ** 2;
 
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return earthRadiusKm * c;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export function filterAndRankResults(
+function matchesText(item: SearchItem, terms: string[]) {
+  if (terms.length === 0) return true;
+
+  const haystack = [
+    item.name,
+    item.city,
+    item.description ?? "",
+    item.type,
+    ...item.categories,
+    ...item.tags,
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return terms.every((term) => haystack.includes(term));
+}
+
+/**
+ * Rules:
+ * 1. If a city is typed, only show suggestions within that city.
+ * 2. If it's an activity search, only show activity/attraction within 10 km.
+ * 3. If it's a restaurant search, show restaurant/cafe within the selected city.
+ * 4. If no city is given, return no suggestions.
+ */
+export function getSearchSuggestions(
   items: SearchItem[],
-  intent: SearchIntent,
+  query: string,
   userLocation?: UserLocation
-) {
-  const q = intent.normalizedQuery;
+): (SearchItem & { distanceKm: number | null })[] {
+  const intent = parseSearchIntent(query);
 
-  return items
-    .map((item) => {
-      let score = 0;
+  // No city = no results
+  if (!intent.city) return [];
 
-      const name = item.name.toLowerCase();
-      const city = item.city.toLowerCase();
-      const description = (item.description || "").toLowerCase();
-      const categories = item.categories.map((c) => c.toLowerCase());
-      const tags = item.tags.map((t) => t.toLowerCase());
+  // Filter to only items in the specified city
+  const cityItems = items.filter(
+    (item) => item.city.toLowerCase() === intent.city
+  );
 
-      if (intent.city && city.includes(intent.city)) score += 60;
+  let filtered = cityItems;
 
-      if (intent.typeIntent.includes(item.type)) {
-        if (
-          (intent.mealIntent && (item.type === "restaurant" || item.type === "cafe")) ||
-          (intent.activityTags.length > 0 && (item.type === "activity" || item.type === "attraction"))
-        ) {
-          score += 45;
-        } else {
-          score += 20;
-        }
-      }
+  if (intent.isRestaurantSearch) {
+    // Restaurant search: only restaurants and cafes in the city
+    filtered = filtered.filter(
+      (item) => item.type === "restaurant" || item.type === "cafe"
+    );
+  } else if (intent.isActivitySearch) {
+    // Activity search: only activities and attractions
+    filtered = filtered.filter(
+      (item) => item.type === "activity" || item.type === "attraction"
+    );
 
-      if (intent.mealIntent) {
-        if (tags.includes(intent.mealIntent) || categories.includes(intent.mealIntent)) score += 40;
-      }
+    // Filter to within 10 km if user location is available
+    if (userLocation) {
+      filtered = filtered.filter((item) => {
+        const distance = calculateDistanceKm(userLocation, item);
+        return distance != null && distance <= 10;
+      });
+    }
+  }
 
-      for (const tag of intent.activityTags) {
-        if (tags.includes(tag) || categories.includes(tag)) score += 30;
-        if (description.includes(tag) || name.includes(tag)) score += 15;
-      }
+  // Apply free text matching
+  filtered = filtered.filter((item) => matchesText(item, intent.freeText));
 
-      for (const term of intent.freeText) {
-        if (name.includes(term)) score += 25;
-        if (description.includes(term)) score += 10;
-        if (tags.some((t) => t.includes(term))) score += 15;
-        if (categories.some((c) => c.includes(term))) score += 15;
-      }
-
-      if (!intent.city && q) {
-        if (name.includes(q)) score += 20;
-        if (description.includes(q)) score += 10;
-      }
-
-      const distanceKm = userLocation ? calculateDistanceKm(userLocation, item) : null;
-
-      if (distanceKm != null) {
-        if (distanceKm < 2) score += 8;
-        else if (distanceKm < 10) score += 5;
-        else if (distanceKm < 30) score += 2;
-      }
-
-      return { item, score, distanceKm };
-    })
-    .filter((entry) => {
-      if (!intent.rawQuery.trim()) return true;
-      return entry.score > 0;
-    })
-    .sort((a, b) => b.score - a.score);
+  // Add distance and sort by distance
+  return filtered
+    .map((item) => ({
+      ...item,
+      distanceKm: userLocation ? calculateDistanceKm(userLocation, item) : null,
+    }))
+    .sort((a, b) => {
+      const aDistance = a.distanceKm ?? Number.MAX_SAFE_INTEGER;
+      const bDistance = b.distanceKm ?? Number.MAX_SAFE_INTEGER;
+      return aDistance - bDistance;
+    });
 }

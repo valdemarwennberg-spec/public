@@ -7,59 +7,14 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import type { Coordinates } from "@/hooks/use-location"
 import { calculateDistance, formatDistance } from "@/hooks/use-location"
-import { findMunicipality } from "@/data/swedish-municipalities"
-import { getPlacesForCity, getGoogleMapsUrl, swedishPlaces } from "@/data/swedish-places"
-import { parseSearchIntent, filterAndRankResults, type SearchItem } from "@/lib/parse-search-intent"
+import { swedishPlaces, getGoogleMapsUrl } from "@/data/swedish-places"
+import { getSearchSuggestions, parseSearchIntent, type SearchItem } from "@/lib/parse-search-intent"
 
 interface SearchResult {
   title: string
-  items: SearchItem[]
+  items: (SearchItem & { distanceKm: number | null })[]
   followUp: string
   location?: string
-}
-
-// Default to Stockholm if no location is available
-const DEFAULT_LOCATION = { lat: 59.3293, lng: 18.0686, name: "Stockholm" }
-
-function detectCity(input: string): { lat: number; lng: number; name: string } | null {
-  if (!input.trim()) return null
-  
-  const lowered = input.toLowerCase().trim()
-  
-  // Check for common city name variations
-  const cityMappings: Record<string, string> = {
-    "gothenburg": "göteborg",
-    "goteborg": "göteborg",
-    "malmö": "malmö",
-    "malmo": "malmö",
-  }
-  
-  const normalizedQuery = cityMappings[lowered] || lowered
-  
-  // First try to find the city using the municipalities data
-  const municipality = findMunicipality(normalizedQuery)
-  if (municipality) {
-    return { lat: municipality.lat, lng: municipality.lng, name: municipality.name }
-  }
-  
-  // Also check within the query for city names
-  for (const [key, value] of Object.entries(cityMappings)) {
-    if (lowered.includes(key)) {
-      const muni = findMunicipality(value)
-      if (muni) return { lat: muni.lat, lng: muni.lng, name: muni.name }
-    }
-  }
-  
-  return null
-}
-
-function shuffleArray<T>(array: T[]): T[] {
-  const shuffled = [...array]
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
-  }
-  return shuffled
 }
 
 interface AdventureSearchProps {
@@ -73,60 +28,43 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
   const [result, setResult] = useState<SearchResult | null>(null)
 
   const handleExplore = () => {
-    const detectedCity = detectCity(query)
     const intent = parseSearchIntent(query)
     
-    // Determine location
-    let locationName: string
-    let userLocation = userCoordinates ? { lat: userCoordinates.latitude, lng: userCoordinates.longitude } : undefined
+    // Get user location if available
+    const userLocation = userCoordinates 
+      ? { lat: userCoordinates.latitude, lng: userCoordinates.longitude } 
+      : undefined
     
-    if (detectedCity) {
-      locationName = detectedCity.name
-    } else if (cityName) {
-      locationName = cityName
-    } else {
-      locationName = DEFAULT_LOCATION.name
+    // Use the new getSearchSuggestions which enforces city-only and 10km rules
+    const suggestions = getSearchSuggestions(swedishPlaces, query, userLocation)
+    
+    // If no city was specified, show a helpful message
+    if (!intent.city) {
+      setResult({
+        title: "Where in Sweden?",
+        items: [],
+        followUp: "Type a city name like Stockholm, Gothenburg, or Malmo to see suggestions",
+        location: undefined,
+      })
+      return
     }
     
-    // Get places for the city
-    let cityPlaces = getPlacesForCity(locationName)
-    
-    // Use the intent-based filtering and ranking if there's a query
-    let rankedResults: SearchItem[]
-    if (query.trim()) {
-      // Use the advanced search intent parsing
-      const ranked = filterAndRankResults(cityPlaces, intent, userLocation)
-      rankedResults = ranked.map(r => r.item)
-      
-      // If no results matched, fall back to all places from that city
-      if (rankedResults.length === 0) {
-        rankedResults = shuffleArray(cityPlaces)
-      }
-    } else {
-      // No query - just shuffle all places from the city
-      rankedResults = shuffleArray(cityPlaces)
+    // Create contextual title
+    let title = `Discover ${intent.city.charAt(0).toUpperCase() + intent.city.slice(1)}`
+    if (intent.isRestaurantSearch) {
+      title = `Places to eat in ${intent.city.charAt(0).toUpperCase() + intent.city.slice(1)}`
+    } else if (intent.isActivitySearch) {
+      title = `Activities in ${intent.city.charAt(0).toUpperCase() + intent.city.slice(1)}`
     }
     
     // Take top 5 results
-    const items = rankedResults.slice(0, 5)
-    
-    // Create contextual title
-    let title = `Discover ${locationName}`
-    if (intent.mealIntent) {
-      const mealLabel = intent.mealIntent.charAt(0).toUpperCase() + intent.mealIntent.slice(1)
-      title = `${mealLabel} spots in ${locationName}`
-    } else if (intent.activityTags.length > 0) {
-      const activityLabel = intent.activityTags[0].charAt(0).toUpperCase() + intent.activityTags[0].slice(1)
-      title = `${activityLabel} in ${locationName}`
-    } else if (intent.typeIntent.includes("restaurant") || intent.typeIntent.includes("cafe")) {
-      title = `Places to eat in ${locationName}`
-    }
+    const items = suggestions.slice(0, 5)
     
     setResult({
       title,
       items,
-      followUp: "Click Explore again for more ideas!",
-      location: locationName,
+      followUp: items.length > 0 ? "Click Explore again for more ideas!" : "Try a different search term",
+      location: intent.city,
     })
   }
 
@@ -146,7 +84,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
           <span>Discover something spontaneous</span>
         </CardTitle>
         <p className="text-sm text-muted-foreground mt-2">
-          Try typing any city or activity 🇸🇪
+          {"Try typing any city or activity \uD83C\uDDF8\uD83C\uDDEA"}
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -157,7 +95,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="lunch in Stockholm, coffee in Malmö, museum..."
+              placeholder="lunch stockholm, coffee malmö, museum göteborg..."
               className="pl-10 bg-input border-border h-11"
             />
           </div>
@@ -173,7 +111,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
         {userCoordinates && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <MapPin className="h-3 w-3 text-primary" />
-            <span>Distances calculated from your location</span>
+            <span>Distances calculated from your location (activities within 10km)</span>
           </div>
         )}
 
@@ -184,27 +122,26 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                 <span className="text-primary">&#10022;</span>
                 {result.title}
               </h3>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExplore}
-                className="text-muted-foreground hover:text-primary hover:border-primary h-8 px-3"
-              >
-                <Shuffle className="h-3 w-3 mr-1.5" />
-                Shuffle
-              </Button>
+              {result.items.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExplore}
+                  className="text-muted-foreground hover:text-primary hover:border-primary h-8 px-3"
+                >
+                  <Shuffle className="h-3 w-3 mr-1.5" />
+                  Shuffle
+                </Button>
+              )}
             </div>
             
             {result.items.length > 0 ? (
               <ul className="space-y-3">
                 {result.items.map((item, index) => {
-                  const distance = userCoordinates && item.latitude && item.longitude
-                    ? formatDistance(calculateDistance(
-                        userCoordinates.latitude,
-                        userCoordinates.longitude,
-                        item.latitude,
-                        item.longitude
-                      ))
+                  const distance = item.distanceKm != null 
+                    ? item.distanceKm < 1 
+                      ? `${Math.round(item.distanceKm * 1000)}m`
+                      : `${item.distanceKm.toFixed(1)}km`
                     : null
 
                   const googleUrl = getGoogleMapsUrl(item)
@@ -254,7 +191,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                 })}
               </ul>
             ) : (
-              <p className="text-muted-foreground text-center py-4">No results found. Try a different search!</p>
+              <p className="text-muted-foreground text-center py-4">{result.followUp}</p>
             )}
             
             {result.items.length > 0 && (
