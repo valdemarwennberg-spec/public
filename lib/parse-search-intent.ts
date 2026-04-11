@@ -1,319 +1,310 @@
-export type ItemType = "restaurant" | "activity" | "attraction" | "cafe";
+export type DiscoveryType =
+  | "restaurant"
+  | "cafe"
+  | "bar"
+  | "activity"
+  | "attraction"
+  | "nature"
+  | "museum"
+  | "viewpoint";
 
-export type SearchItem = {
+export type DiscoveryItem = {
   id: string;
   name: string;
+  type: DiscoveryType;
   city: string;
-  type: ItemType;
-  categories: string[];
-  tags: string[];
-  description?: string;
-  latitude?: number;
-  longitude?: number;
-  googleUrl?: string;
-  rating?: number;
-};
-
-export type UserLocation = {
   lat: number;
   lng: number;
+  description: string;
+  tags: string[];
+  distanceKm?: number;
 };
 
 export type SearchIntent = {
-  rawQuery: string;
-  normalizedQuery: string;
-  city?: string;
-  isRestaurantSearch: boolean;
-  isActivitySearch: boolean;
-  freeText: string[];
+  query: string;
+  cityText?: string;
+  mode: "mixed" | "food" | "activity";
+  terms: string[];
 };
 
-// Map of city aliases to canonical names (matching the data)
-// Includes Swedish spellings, ASCII versions, and common English names
-const CITY_ALIASES: Record<string, string> = {
-  // Major cities
-  "stockholm": "Stockholm",
-  "göteborg": "Göteborg", "goteborg": "Göteborg", "gothenburg": "Göteborg",
-  "malmö": "Malmö", "malmo": "Malmö",
-  "uppsala": "Uppsala",
-  "lund": "Lund",
-  "visby": "Visby", "gotland": "Visby",
-  
-  // Stockholm County
-  "södertälje": "Södertälje", "sodertalje": "Södertälje",
-  "nacka": "Nacka",
-  "solna": "Solna",
-  "täby": "Täby", "taby": "Täby",
-  "lidingö": "Lidingö", "lidingo": "Lidingö",
-  "vaxholm": "Vaxholm",
-  "norrtälje": "Norrtälje", "norrtalje": "Norrtälje",
-  "sigtuna": "Sigtuna",
-  
-  // Skåne
-  "helsingborg": "Helsingborg",
-  "kristianstad": "Kristianstad",
-  "landskrona": "Landskrona",
-  "trelleborg": "Trelleborg",
-  "ängelholm": "Ängelholm", "angelholm": "Ängelholm",
-  "höganäs": "Höganäs", "hoganas": "Höganäs",
-  "båstad": "Båstad", "bastad": "Båstad",
-  "simrishamn": "Simrishamn",
-  "ystad": "Ystad",
-  
-  // Västra Götaland
-  "borås": "Borås", "boras": "Borås",
-  "trollhättan": "Trollhättan", "trollhattan": "Trollhättan",
-  "uddevalla": "Uddevalla",
-  "skövde": "Skövde", "skovde": "Skövde",
-  "lidköping": "Lidköping", "lidkoping": "Lidköping",
-  "mariestad": "Mariestad",
-  "alingsås": "Alingsås", "alingsas": "Alingsås",
-  "kungälv": "Kungälv", "kungalv": "Kungälv",
-  "marstrand": "Marstrand",
-  
-  // Östergötland
-  "linköping": "Linköping", "linkoping": "Linköping",
-  "norrköping": "Norrköping", "norrkoping": "Norrköping",
-  "motala": "Motala",
-  "vadstena": "Vadstena",
-  
-  // Jönköping
-  "jönköping": "Jönköping", "jonkoping": "Jönköping",
-  
-  // Kronoberg
-  "växjö": "Växjö", "vaxjo": "Växjö",
-  
-  // Kalmar
-  "kalmar": "Kalmar",
-  "oskarshamn": "Oskarshamn",
-  "västervik": "Västervik", "vastervik": "Västervik",
-  "vimmerby": "Vimmerby",
-  
-  // Blekinge
-  "karlskrona": "Karlskrona",
-  
-  // Halland
-  "halmstad": "Halmstad",
-  
-  // Värmland
-  "karlstad": "Karlstad",
-  "arvika": "Arvika",
-  
-  // Örebro
-  "örebro": "Örebro", "orebro": "Örebro",
-  
-  // Västmanland
-  "västerås": "Västerås", "vasteras": "Västerås",
-  
-  // Dalarna
-  "falun": "Falun",
-  "borlänge": "Borlänge", "borlange": "Borlänge",
-  "mora": "Mora",
-  "leksand": "Leksand",
-  "rättvik": "Rättvik", "rattvik": "Rättvik",
-  
-  // Gävleborg
-  "gävle": "Gävle", "gavle": "Gävle",
-  "hudiksvall": "Hudiksvall",
-  
-  // Västernorrland
-  "sundsvall": "Sundsvall",
-  "härnösand": "Härnösand", "harnosand": "Härnösand",
-  
-  // Jämtland
-  "östersund": "Östersund", "ostersund": "Östersund",
-  "åre": "Åre", "are": "Åre",
-  
-  // Västerbotten
-  "umeå": "Umeå", "umea": "Umeå",
-  "skellefteå": "Skellefteå", "skelleftea": "Skellefteå",
-  "lycksele": "Lycksele",
-  
-  // Norrbotten
-  "luleå": "Luleå", "lulea": "Luleå",
-  "kiruna": "Kiruna",
-  "piteå": "Piteå", "pitea": "Piteå",
-  "boden": "Boden",
-  "kalix": "Kalix",
-  "haparanda": "Haparanda",
-  "gällivare": "Gällivare", "gallivare": "Gällivare",
-  "jokkmokk": "Jokkmokk",
-  
-  // Södermanland
-  "nyköping": "Nyköping", "nykoping": "Nyköping",
-  "eskilstuna": "Eskilstuna",
-};
-
-const RESTAURANT_TERMS = [
+const FOOD_TERMS = [
   "lunch",
   "dinner",
   "brunch",
   "breakfast",
   "restaurant",
+  "restaurang",
   "food",
   "eat",
+  "middag",
+  "mat",
   "cafe",
   "café",
   "coffee",
   "fika",
   "bar",
-  "pub",
-  "drinks",
 ];
 
 const ACTIVITY_TERMS = [
+  "activity",
+  "activities",
+  "aktivitet",
+  "aktiviteter",
   "museum",
   "spa",
   "hiking",
+  "hik­ing",
+  "trail",
   "nature",
+  "natur",
   "kids",
   "family",
-  "nightlife",
-  "shopping",
-  "adventure",
-  "ski",
-  "beach",
-  "wellness",
-  "outdoor",
-  "activity",
-  "activities",
-  "sightseeing",
-  "culture",
-  "history",
-  "park",
+  "familj",
+  "viewpoint",
+  "utsikt",
   "swim",
-  "sauna",
+  "swimming",
+  "bad",
+  "beach",
+  "park",
+  "attraction",
+  "attraktion",
+  "gallery",
+  "galleri",
 ];
 
-export function parseSearchIntent(query: string): SearchIntent {
-  const normalizedQuery = query.trim().toLowerCase();
-  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+export function parseSearchIntent(raw: string): SearchIntent {
+  const query = raw.trim().toLowerCase();
+  const terms = query.split(/\s+/).filter(Boolean);
 
-  // Find city token and get canonical name
-  const cityToken = tokens.find((token) => token in CITY_ALIASES);
-  const city = cityToken ? CITY_ALIASES[cityToken] : undefined;
+  const hasFood = terms.some((t) => FOOD_TERMS.includes(t));
+  const hasActivity = terms.some((t) => ACTIVITY_TERMS.includes(t));
 
-  const isRestaurantSearch = tokens.some((token) =>
-    RESTAURANT_TERMS.includes(token)
+  let mode: SearchIntent["mode"] = "mixed";
+  if (hasFood && !hasActivity) mode = "food";
+  if (hasActivity && !hasFood) mode = "activity";
+
+  const nonIntentTerms = terms.filter(
+    (t) => !FOOD_TERMS.includes(t) && !ACTIVITY_TERMS.includes(t)
   );
 
-  const isActivitySearch = tokens.some((token) =>
-    ACTIVITY_TERMS.includes(token)
-  );
-
-  const freeText = tokens.filter(
-    (token) =>
-      !(token in CITY_ALIASES) &&
-      !RESTAURANT_TERMS.includes(token) &&
-      !ACTIVITY_TERMS.includes(token)
-  );
+  const cityText = nonIntentTerms.length > 0 ? nonIntentTerms.join(" ") : undefined;
 
   return {
-    rawQuery: query,
-    normalizedQuery,
-    city,
-    isRestaurantSearch,
-    isActivitySearch,
-    freeText,
+    query,
+    cityText,
+    mode,
+    terms,
   };
 }
 
-function toRad(value: number): number {
-  return (value * Math.PI) / 180;
-}
-
-export function calculateDistanceKm(
-  from: UserLocation,
-  to: { latitude?: number; longitude?: number }
-): number | null {
-  if (to.latitude == null || to.longitude == null) return null;
-
+export function haversineKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
   const R = 6371;
-  const dLat = toRad(to.latitude - from.lat);
-  const dLng = toRad(to.longitude - from.lng);
 
-  const a =
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+
+  const aa =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(from.lat)) *
-      Math.cos(toRad(to.latitude)) *
+    Math.cos(toRad(a.lat)) *
+      Math.cos(toRad(b.lat)) *
       Math.sin(dLng / 2) ** 2;
 
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return 2 * R * Math.atan2(Math.sqrt(aa), Math.sqrt(1 - aa));
 }
 
-function matchesText(item: SearchItem, terms: string[]) {
-  if (terms.length === 0) return true;
+export function shuffleArray<T>(items: T[], seed?: number): T[] {
+  const arr = [...items];
+  let s = seed ?? Date.now();
 
-  const haystack = [
-    item.name,
-    item.city,
-    item.description ?? "",
-    item.type,
-    ...item.categories,
-    ...item.tags,
-  ]
-    .join(" ")
-    .toLowerCase();
+  const rand = () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
 
-  return terms.every((term) => haystack.includes(term));
-}
-
-/**
- * Rules:
- * 1. If a city is typed, only show suggestions within that city.
- * 2. If it's an activity search, only show activity/attraction within 10 km.
- * 3. If it's a restaurant search, show restaurant/cafe within the selected city.
- * 4. If no city is given, return no suggestions.
- */
-export function getSearchSuggestions(
-  items: SearchItem[],
-  query: string,
-  userLocation?: UserLocation
-): (SearchItem & { distanceKm: number | null })[] {
-  const intent = parseSearchIntent(query);
-
-  // No city = no results
-  if (!intent.city) return [];
-
-  // Filter to only items in the specified city (exact match with canonical name)
-  const cityItems = items.filter(
-    (item) => item.city === intent.city
-  );
-
-  let filtered = cityItems;
-
-  if (intent.isRestaurantSearch) {
-    // Restaurant search: only restaurants and cafes in the city
-    filtered = filtered.filter(
-      (item) => item.type === "restaurant" || item.type === "cafe"
-    );
-  } else if (intent.isActivitySearch) {
-    // Activity search: only activities and attractions
-    filtered = filtered.filter(
-      (item) => item.type === "activity" || item.type === "attraction"
-    );
-
-    // Filter to within 10 km if user location is available
-    if (userLocation) {
-      filtered = filtered.filter((item) => {
-        const distance = calculateDistanceKm(userLocation, item);
-        return distance != null && distance <= 10;
-      });
-    }
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
   }
 
-  // Apply free text matching
-  filtered = filtered.filter((item) => matchesText(item, intent.freeText));
+  return arr;
+}
 
-  // Add distance and sort by distance
-  return filtered
-    .map((item) => ({
-      ...item,
-      distanceKm: userLocation ? calculateDistanceKm(userLocation, item) : null,
-    }))
-    .sort((a, b) => {
-      const aDistance = a.distanceKm ?? Number.MAX_SAFE_INTEGER;
-      const bDistance = b.distanceKm ?? Number.MAX_SAFE_INTEGER;
-      return aDistance - bDistance;
-    });
+export function buildOverpassQuery(
+  center: { lat: number; lng: number },
+  mode: "mixed" | "food" | "activity",
+  radiusMeters = 20000
+): string {
+  const { lat, lng } = center;
+
+  const food = `
+    node["amenity"~"restaurant|cafe|fast_food|bar|pub"](around:${radiusMeters},${lat},${lng});
+    way["amenity"~"restaurant|cafe|fast_food|bar|pub"](around:${radiusMeters},${lat},${lng});
+    relation["amenity"~"restaurant|cafe|fast_food|bar|pub"](around:${radiusMeters},${lat},${lng});
+  `;
+
+  const activity = `
+    node["tourism"~"museum|gallery|attraction|viewpoint|zoo|theme_park|artwork"](around:${radiusMeters},${lat},${lng});
+    way["tourism"~"museum|gallery|attraction|viewpoint|zoo|theme_park|artwork"](around:${radiusMeters},${lat},${lng});
+    relation["tourism"~"museum|gallery|attraction|viewpoint|zoo|theme_park|artwork"](around:${radiusMeters},${lat},${lng});
+
+    node["leisure"~"park|nature_reserve|water_park|playground|sports_centre|marina"](around:${radiusMeters},${lat},${lng});
+    way["leisure"~"park|nature_reserve|water_park|playground|sports_centre|marina"](around:${radiusMeters},${lat},${lng});
+    relation["leisure"~"park|nature_reserve|water_park|playground|sports_centre|marina"](around:${radiusMeters},${lat},${lng});
+
+    node["natural"~"beach|peak|water"](around:${radiusMeters},${lat},${lng});
+    way["natural"~"beach|peak|water"](around:${radiusMeters},${lat},${lng});
+    relation["natural"~"beach|peak|water"](around:${radiusMeters},${lat},${lng});
+  `;
+
+  const body =
+    mode === "food" ? food : mode === "activity" ? activity : `${food}\n${activity}`;
+
+  return `
+    [out:json][timeout:25];
+    (
+      ${body}
+    );
+    out center tags;
+  `;
+}
+
+export function normalizeType(tags: Record<string, string>): DiscoveryType {
+  const amenity = tags.amenity;
+  const tourism = tags.tourism;
+  const leisure = tags.leisure;
+  const natural = tags.natural;
+
+  if (amenity === "restaurant" || amenity === "fast_food") return "restaurant";
+  if (amenity === "cafe") return "cafe";
+  if (amenity === "bar" || amenity === "pub") return "bar";
+  if (tourism === "museum") return "museum";
+  if (tourism === "viewpoint") return "viewpoint";
+  if (tourism === "attraction" || tourism === "gallery" || tourism === "zoo" || tourism === "theme_park") {
+    return "attraction";
+  }
+  if (leisure === "park" || leisure === "nature_reserve" || natural === "beach" || natural === "peak") {
+    return "nature";
+  }
+
+  return "activity";
+}
+
+export function buildDescription(type: DiscoveryType, tags: Record<string, string>): string {
+  const parts = [
+    tags.cuisine,
+    tags.description,
+    tags["addr:city"],
+    tags["contact:website"],
+  ].filter(Boolean);
+
+  if (parts.length > 0) return parts.join(" • ");
+
+  switch (type) {
+    case "restaurant":
+      return "Restaurant nearby";
+    case "cafe":
+      return "Cafe nearby";
+    case "bar":
+      return "Bar or pub nearby";
+    case "museum":
+      return "Museum nearby";
+    case "viewpoint":
+      return "Viewpoint nearby";
+    case "nature":
+      return "Nature spot nearby";
+    case "attraction":
+      return "Attraction nearby";
+    default:
+      return "Activity nearby";
+  }
+}
+
+export function mapOverpassToItems(
+  elements: any[],
+  center: { lat: number; lng: number },
+  fallbackCity: string
+): DiscoveryItem[] {
+  const seen = new Set<string>();
+
+  return elements
+    .map((el) => {
+      const tags = el.tags || {};
+      const name = tags.name?.trim();
+      const lat = el.lat ?? el.center?.lat;
+      const lng = el.lon ?? el.center?.lon;
+
+      if (!name || lat == null || lng == null) return null;
+
+      const city =
+        tags["addr:city"] ||
+        tags["is_in:city"] ||
+        tags["addr:municipality"] ||
+        fallbackCity;
+
+      const type = normalizeType(tags);
+      const distanceKm = haversineKm(center, { lat, lng });
+      const id = `${el.type}-${el.id}`;
+
+      const dedupeKey = `${name.toLowerCase()}-${Math.round(lat * 1000)}-${Math.round(lng * 1000)}`;
+      if (seen.has(dedupeKey)) return null;
+      seen.add(dedupeKey);
+
+      const tagsList = [
+        tags.amenity,
+        tags.tourism,
+        tags.leisure,
+        tags.natural,
+        tags.cuisine,
+      ].filter(Boolean);
+
+      return {
+        id,
+        name,
+        type,
+        city,
+        lat,
+        lng,
+        description: buildDescription(type, tags),
+        tags: tagsList,
+        distanceKm: Number(distanceKm.toFixed(1)),
+      } satisfies DiscoveryItem;
+    })
+    .filter(Boolean) as DiscoveryItem[];
+}
+
+export function filterByQuery(items: DiscoveryItem[], intent: SearchIntent): DiscoveryItem[] {
+  if (!intent.query) return items;
+
+  return items.filter((item) => {
+    const haystack = [
+      item.name,
+      item.city,
+      item.type,
+      item.description,
+      ...item.tags,
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    if (intent.mode === "food" && !["restaurant", "cafe", "bar"].includes(item.type)) {
+      return false;
+    }
+
+    if (intent.mode === "activity" && ["restaurant", "cafe", "bar"].includes(item.type)) {
+      return false;
+    }
+
+    const intentTerms = intent.terms.filter(
+      (t) => !FOOD_TERMS.includes(t) && !ACTIVITY_TERMS.includes(t)
+    );
+
+    if (intentTerms.length === 0) return true;
+
+    return intentTerms.every((term) => haystack.includes(term));
+  });
 }

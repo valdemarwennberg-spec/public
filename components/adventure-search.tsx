@@ -1,20 +1,17 @@
 "use client"
 
 import { useState } from "react"
-import { Search, Compass, MapPin, Sparkles, Shuffle, ExternalLink, Star } from "lucide-react"
+import { Search, Compass, MapPin, Sparkles, Shuffle, ExternalLink, Star, Loader2 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import type { Coordinates } from "@/hooks/use-location"
-import { calculateDistance, formatDistance } from "@/hooks/use-location"
-import { swedishPlaces, getGoogleMapsUrl } from "@/data/swedish-places"
-import { getSearchSuggestions, parseSearchIntent, type SearchItem } from "@/lib/parse-search-intent"
+import type { DiscoveryItem } from "@/lib/parse-search-intent"
 
 interface SearchResult {
   title: string
-  items: (SearchItem & { distanceKm: number | null })[]
-  followUp: string
-  location?: string
+  items: DiscoveryItem[]
+  center: { lat: number; lng: number; name: string }
 }
 
 interface AdventureSearchProps {
@@ -23,50 +20,64 @@ interface AdventureSearchProps {
   cityName: string | null
 }
 
+function getGoogleMapsUrl(item: DiscoveryItem): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name + ", " + item.city + ", Sweden")}`
+}
+
+function formatDistance(km: number): string {
+  if (km < 1) return `${Math.round(km * 1000)}m`
+  return `${km.toFixed(1)}km`
+}
+
 export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchProps) {
   const [query, setQuery] = useState("")
   const [result, setResult] = useState<SearchResult | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleExplore = () => {
-    const intent = parseSearchIntent(query)
-    
-    // Get user location if available
-    const userLocation = userCoordinates 
-      ? { lat: userCoordinates.latitude, lng: userCoordinates.longitude } 
-      : undefined
-    
-    // Use the new getSearchSuggestions which enforces city-only and 10km rules
-    const suggestions = getSearchSuggestions(swedishPlaces, query, userLocation)
-    
-    // If no city was specified, show a helpful message
-    if (!intent.city) {
+  const fetchPlaces = async (shuffle = false) => {
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const params = new URLSearchParams()
+      params.set("q", query)
+      if (shuffle) params.set("shuffle", "true")
+      if (userCoordinates) {
+        params.set("lat", userCoordinates.latitude.toString())
+        params.set("lng", userCoordinates.longitude.toString())
+      }
+
+      const res = await fetch(`/api/discover?${params.toString()}`)
+      const data = await res.json()
+
+      if (!data.success) {
+        throw new Error(data.error || "Failed to fetch places")
+      }
+
+      // Create contextual title
+      let title = `Discover ${data.center.name}`
+      if (data.mode === "food") {
+        title = `Places to eat near ${data.center.name}`
+      } else if (data.mode === "activity") {
+        title = `Activities near ${data.center.name}`
+      }
+
       setResult({
-        title: "Where in Sweden?",
-        items: [],
-        followUp: "Type a city name like Stockholm, Gothenburg, or Malmo to see suggestions",
-        location: undefined,
+        title,
+        items: data.items,
+        center: data.center,
       })
-      return
+    } catch (err) {
+      console.error("Search error:", err)
+      setError("Could not fetch places. Try again.")
+    } finally {
+      setIsLoading(false)
     }
-    
-    // Create contextual title
-    let title = `Discover ${intent.city.charAt(0).toUpperCase() + intent.city.slice(1)}`
-    if (intent.isRestaurantSearch) {
-      title = `Places to eat in ${intent.city.charAt(0).toUpperCase() + intent.city.slice(1)}`
-    } else if (intent.isActivitySearch) {
-      title = `Activities in ${intent.city.charAt(0).toUpperCase() + intent.city.slice(1)}`
-    }
-    
-    // Take top 5 results
-    const items = suggestions.slice(0, 5)
-    
-    setResult({
-      title,
-      items,
-      followUp: items.length > 0 ? "Click Explore again for more ideas!" : "Try a different search term",
-      location: intent.city,
-    })
   }
+
+  const handleExplore = () => fetchPlaces(false)
+  const handleShuffle = () => fetchPlaces(true)
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -84,7 +95,7 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
           <span>Discover something spontaneous</span>
         </CardTitle>
         <p className="text-sm text-muted-foreground mt-2">
-          {"Try typing any city or activity \uD83C\uDDF8\uD83C\uDDEA"}
+          Try typing any city or activity 🇸🇪
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -95,15 +106,20 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="lunch stockholm, coffee malmö, museum göteborg..."
+              placeholder="Kristinehamn lunch, Arvika museum, Trosa cafe..."
               className="pl-10 bg-input border-border h-11"
             />
           </div>
           <Button
             onClick={handleExplore}
+            disabled={isLoading}
             className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-6 gap-2 h-11"
           >
-            <Sparkles className="h-4 w-4" />
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
             Explore
           </Button>
         </div>
@@ -111,11 +127,17 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
         {userCoordinates && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <MapPin className="h-3 w-3 text-primary" />
-            <span>Distances calculated from your location (activities within 10km)</span>
+            <span>Your location detected - search nearby or type any Swedish city</span>
           </div>
         )}
 
-        {result && (
+        {error && (
+          <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+            {error}
+          </div>
+        )}
+
+        {result && !isLoading && (
           <div className="rounded-lg bg-muted border border-border p-5 space-y-4 animate-in fade-in-50 slide-in-from-bottom-2 duration-300">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-foreground flex items-center gap-2">
@@ -126,11 +148,12 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={handleExplore}
+                  onClick={handleShuffle}
+                  disabled={isLoading}
                   className="text-muted-foreground hover:text-primary hover:border-primary h-8 px-3"
                 >
                   <Shuffle className="h-3 w-3 mr-1.5" />
-                  Shuffle
+                  Randomize
                 </Button>
               )}
             </div>
@@ -138,12 +161,6 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
             {result.items.length > 0 ? (
               <ul className="space-y-3">
                 {result.items.map((item, index) => {
-                  const distance = item.distanceKm != null 
-                    ? item.distanceKm < 1 
-                      ? `${Math.round(item.distanceKm * 1000)}m`
-                      : `${item.distanceKm.toFixed(1)}km`
-                    : null
-
                   const googleUrl = getGoogleMapsUrl(item)
 
                   return (
@@ -173,17 +190,17 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                           </div>
                           <p className="text-sm text-muted-foreground">{item.description}</p>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="inline-block text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-md">{item.type}</span>
-                            {item.categories && item.categories.map(cat => (
-                              <span key={cat} className="inline-block text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-md">{cat}</span>
+                            <span className="inline-block text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-md capitalize">{item.type}</span>
+                            {item.tags.slice(0, 3).map(tag => (
+                              <span key={tag} className="inline-block text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-md">{tag}</span>
                             ))}
                           </div>
                         </div>
                       </div>
-                      {distance && (
+                      {item.distanceKm != null && (
                         <span className="shrink-0 text-xs text-muted-foreground bg-muted px-2 py-1 rounded-md flex items-center gap-1">
                           <MapPin className="h-3 w-3" />
-                          {distance}
+                          {formatDistance(item.distanceKm)}
                         </span>
                       )}
                     </li>
@@ -191,13 +208,15 @@ export function AdventureSearch({ userCoordinates, cityName }: AdventureSearchPr
                 })}
               </ul>
             ) : (
-              <p className="text-muted-foreground text-center py-4">{result.followUp}</p>
+              <p className="text-muted-foreground text-center py-4">
+                No places found. Try a different search term or city.
+              </p>
             )}
             
             {result.items.length > 0 && (
               <p className="text-sm text-muted-foreground flex items-center gap-2 border-t border-border pt-4">
                 <Sparkles className="h-4 w-4 text-primary" />
-                {result.followUp}
+                Click Randomize for more ideas or try a different search!
               </p>
             )}
           </div>
