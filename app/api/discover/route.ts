@@ -80,47 +80,57 @@ function normalizeCity(city: string): string {
     .trim()
 }
 
-// Find matching city name from our data
-function findMatchingCity(query: string): string | null {
-  const normalized = normalizeCity(query)
+// Extract city name from query (removing activity keywords)
+function extractCityFromQuery(query: string): string {
+  const activityTerms = ["lunch", "dinner", "eat", "food", "restaurant", "fika", "coffee", "cafe", "café", "breakfast", "brunch", "bar", "pub", "drinks", "museum", "park", "nature", "hike", "hiking", "beach", "swim", "sightseeing", "history", "culture", "art", "ski", "adventure", "in", "i", "near", "nära"]
   
-  // Get unique cities from data
-  const citiesInData = [...new Set(swedishPlaces.map(p => p.city))]
+  const words = query.toLowerCase().split(/\s+/)
+  const cityWords = words.filter(w => !activityTerms.includes(w))
   
-  // Try exact match first
-  for (const city of citiesInData) {
-    if (normalizeCity(city) === normalized) {
-      return city
-    }
-  }
-  
-  // Try partial match
-  for (const city of citiesInData) {
-    if (normalizeCity(city).includes(normalized) || normalized.includes(normalizeCity(city))) {
-      return city
-    }
-  }
-  
-  return null
+  return cityWords.join(" ").trim()
 }
 
-// Extract city from query
-function extractCityFromQuery(query: string): string | null {
-  const words = query.toLowerCase().split(/\s+/)
+// Find places within radius of coordinates
+function findPlacesNearby(
+  center: { lat: number; lng: number },
+  radiusKm: number,
+  mode: "food" | "activity" | "mixed"
+) {
+  let places = swedishPlaces.map(place => ({
+    ...place,
+    distanceKm: haversineKm(center, { lat: place.latitude, lng: place.longitude })
+  }))
   
-  for (const word of words) {
-    const match = findMatchingCity(word)
-    if (match) return match
+  // Filter by radius
+  places = places.filter(p => p.distanceKm <= radiusKm)
+  
+  // Filter by mode
+  if (mode === "food") {
+    places = places.filter(p => p.type === "restaurant" || p.type === "cafe")
+  } else if (mode === "activity") {
+    places = places.filter(p => p.type === "attraction")
   }
   
-  // Try multi-word combinations
-  for (let i = 0; i < words.length - 1; i++) {
-    const twoWords = `${words[i]} ${words[i + 1]}`
-    const match = findMatchingCity(twoWords)
-    if (match) return match
+  // Sort by distance
+  places.sort((a, b) => a.distanceKm - b.distanceKm)
+  
+  return places
+}
+
+// Find exact city match
+function findPlacesInCity(cityName: string, mode: "food" | "activity" | "mixed") {
+  const normalized = normalizeCity(cityName)
+  
+  let places = swedishPlaces.filter(p => normalizeCity(p.city) === normalized)
+  
+  // Filter by mode
+  if (mode === "food") {
+    places = places.filter(p => p.type === "restaurant" || p.type === "cafe")
+  } else if (mode === "activity") {
+    places = places.filter(p => p.type === "attraction")
   }
   
-  return null
+  return places.map(p => ({ ...p, distanceKm: 0 }))
 }
 
 export async function GET(request: NextRequest) {
@@ -132,77 +142,61 @@ export async function GET(request: NextRequest) {
 
   try {
     const mode = detectMode(query)
+    const cityQuery = extractCityFromQuery(query)
     
-    let cityName: string | null = null
-    let center: { lat: number; lng: number } | null = null
+    let searchCenter: { lat: number; lng: number } | null = null
+    let cityName = ""
+    let items: any[] = []
 
-    // First try to find city in our data
-    cityName = extractCityFromQuery(query)
-    
-    // If not found, try geocoding
-    if (!cityName && query.trim()) {
-      const geocoded = await geocodeCity(query.split(/\s+/)[0])
+    // Step 1: Try to find exact city match in our data
+    if (cityQuery) {
+      items = findPlacesInCity(cityQuery, mode)
+      if (items.length > 0) {
+        cityName = items[0].city
+        searchCenter = { lat: items[0].latitude, lng: items[0].longitude }
+      }
+    }
+
+    // Step 2: If no exact match, geocode the city and find nearby places
+    if (items.length === 0 && cityQuery) {
+      const geocoded = await geocodeCity(cityQuery)
       if (geocoded) {
-        center = { lat: geocoded.lat, lng: geocoded.lng }
-        // Try to match geocoded city to our data
-        cityName = findMatchingCity(geocoded.name)
-        if (!cityName) {
-          cityName = geocoded.name
-        }
+        searchCenter = { lat: geocoded.lat, lng: geocoded.lng }
+        cityName = geocoded.name
+        
+        // Find places within 50km of the geocoded location
+        items = findPlacesNearby(searchCenter, 50, mode)
       }
     }
 
-    // Fall back to user location
-    if (!cityName && userLat && userLng) {
-      center = { lat: parseFloat(userLat), lng: parseFloat(userLng) }
-      
-      // Find nearest city in our data
-      let minDist = Infinity
-      for (const place of swedishPlaces) {
-        const dist = haversineKm(center, { lat: place.latitude, lng: place.longitude })
-        if (dist < minDist) {
-          minDist = dist
-          cityName = place.city
-        }
-      }
+    // Step 3: If still no results and user has location, use that
+    if (items.length === 0 && userLat && userLng) {
+      searchCenter = { lat: parseFloat(userLat), lng: parseFloat(userLng) }
+      cityName = "your location"
+      items = findPlacesNearby(searchCenter, 50, mode)
     }
 
-    // Default to Stockholm
-    if (!cityName) {
+    // Step 4: Default to Stockholm if nothing else works
+    if (items.length === 0) {
+      searchCenter = { lat: 59.3293, lng: 18.0686 }
       cityName = "Stockholm"
+      items = findPlacesInCity("Stockholm", mode)
     }
 
-    // Get center coordinates from first place in city
-    if (!center) {
-      const firstPlace = swedishPlaces.find(p => p.city === cityName)
-      if (firstPlace) {
-        center = { lat: firstPlace.latitude, lng: firstPlace.longitude }
-      } else {
-        center = { lat: 59.3293, lng: 18.0686 } // Stockholm default
-      }
+    // Calculate distance from user if they have location
+    if (userLat && userLng) {
+      const userLocation = { lat: parseFloat(userLat), lng: parseFloat(userLng) }
+      items = items.map(item => ({
+        ...item,
+        distanceKm: haversineKm(userLocation, { lat: item.latitude, lng: item.longitude })
+      }))
+      // Re-sort by distance from user
+      items.sort((a, b) => a.distanceKm - b.distanceKm)
     }
 
-    // Filter places by city
-    let items = swedishPlaces.filter(p => p.city === cityName)
-
-    // Filter by mode
-    if (mode === "food") {
-      items = items.filter(p => p.type === "restaurant" || p.type === "cafe")
-    } else if (mode === "activity") {
-      items = items.filter(p => p.type === "attraction")
-    }
-
-    // Add distance
-    items = items.map(item => ({
-      ...item,
-      distanceKm: haversineKm(center!, { lat: item.latitude, lng: item.longitude }),
-    }))
-
-    // Sort by distance or shuffle
+    // Shuffle if requested
     if (shuffle) {
       items = shuffleArray(items)
-    } else {
-      items.sort((a, b) => (a.distanceKm || 0) - (b.distanceKm || 0))
     }
 
     // Limit results
@@ -212,7 +206,7 @@ export async function GET(request: NextRequest) {
       success: true,
       query,
       mode,
-      center: { ...center, name: cityName },
+      center: searchCenter ? { ...searchCenter, name: cityName } : null,
       count: items.length,
       items,
     })
