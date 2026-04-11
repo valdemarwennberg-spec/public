@@ -1,5 +1,8 @@
 import type { SearchItem } from "@/lib/parse-search-intent"
 
+// Re-export the type for use in API routes
+export type { SearchItem }
+
 // Comprehensive database of REAL Swedish restaurants, cafes, attractions and places
 // Covering ALL 290 municipalities in Sweden with real Google Maps searchable names
 
