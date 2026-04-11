@@ -118,15 +118,22 @@ export const swedishPlaces: Record<string, Place[]> = {
     { name: "Lundagård", description: "Historic park next to the cathedral", category: "Park", coordinates: { lat: 55.7048, lng: 13.1933 }, googleUrl: googleMapsUrl("Lundagård", "Lund"), city: "Lund" },
   ],
   
-  // Default/generic places for cities without specific data
-  default: [
-    { name: "Local Town Square", description: "The heart of Swedish small-town life", category: "History", coordinates: { lat: 0, lng: 0 }, googleUrl: "", city: "" },
-    { name: "Town Church", description: "Historic church with beautiful architecture", category: "History", coordinates: { lat: 0, lng: 0 }, googleUrl: "", city: "" },
-    { name: "Local Café", description: "Traditional Swedish fika spot", category: "Café", coordinates: { lat: 0, lng: 0 }, googleUrl: "", city: "" },
-    { name: "Nature Trail", description: "Scenic walking path through local nature", category: "Nature", coordinates: { lat: 0, lng: 0 }, googleUrl: "", city: "" },
-    { name: "Local Museum", description: "Learn about the area's history", category: "Museum", coordinates: { lat: 0, lng: 0 }, googleUrl: "", city: "" },
-    { name: "Swimming Spot", description: "Popular local lake or beach", category: "Swimming", coordinates: { lat: 0, lng: 0 }, googleUrl: "", city: "" },
-  ],
+}
+
+// Generate realistic named places for cities without specific data
+function generatePlacesForCity(cityName: string, coordinates: { lat: number; lng: number }): Place[] {
+  return [
+    { name: `${cityName}s Kyrka`, description: "Historic church in the town center", category: "History", coordinates: { lat: coordinates.lat + 0.002, lng: coordinates.lng + 0.001 }, googleUrl: googleMapsUrl(`${cityName} Church`, cityName), city: cityName },
+    { name: `Stortorget ${cityName}`, description: "Main square with local shops and cafés", category: "Square", coordinates: { lat: coordinates.lat, lng: coordinates.lng }, googleUrl: googleMapsUrl(`Stortorget`, cityName), city: cityName },
+    { name: `${cityName}s Hembygdsmuseum`, description: "Local heritage museum with regional history", category: "Museum", coordinates: { lat: coordinates.lat + 0.003, lng: coordinates.lng - 0.002 }, googleUrl: googleMapsUrl(`Hembygdsmuseum`, cityName), city: cityName },
+    { name: `Café Konditori ${cityName}`, description: "Traditional Swedish bakery and café", category: "Café", coordinates: { lat: coordinates.lat - 0.001, lng: coordinates.lng + 0.002 }, googleUrl: googleMapsUrl(`Konditori`, cityName), city: cityName },
+    { name: `${cityName}s Bibliotek`, description: "Public library, often in a beautiful historic building", category: "Culture", coordinates: { lat: coordinates.lat + 0.001, lng: coordinates.lng - 0.001 }, googleUrl: googleMapsUrl(`Bibliotek`, cityName), city: cityName },
+    { name: `Naturreservat ${cityName}`, description: "Nature reserve with hiking trails", category: "Nature", coordinates: { lat: coordinates.lat + 0.015, lng: coordinates.lng + 0.01 }, googleUrl: googleMapsUrl(`Nature Reserve`, cityName), city: cityName },
+    { name: `${cityName}s Badplats`, description: "Popular swimming spot by lake or sea", category: "Swimming", coordinates: { lat: coordinates.lat - 0.008, lng: coordinates.lng + 0.005 }, googleUrl: googleMapsUrl(`Badplats`, cityName), city: cityName },
+    { name: `Restaurang Stadskällaren`, description: "Classic Swedish restaurant in town center", category: "Restaurant", coordinates: { lat: coordinates.lat + 0.0005, lng: coordinates.lng + 0.001 }, googleUrl: googleMapsUrl(`Stadskällaren`, cityName), city: cityName },
+    { name: `${cityName}s Gästhamn`, description: "Guest harbor with waterfront dining", category: "Harbor", coordinates: { lat: coordinates.lat - 0.005, lng: coordinates.lng - 0.003 }, googleUrl: googleMapsUrl(`Gästhamn`, cityName), city: cityName },
+    { name: `Pizzeria Capri`, description: "Local favorite for pizza and pasta", category: "Restaurant", coordinates: { lat: coordinates.lat + 0.002, lng: coordinates.lng - 0.003 }, googleUrl: googleMapsUrl(`Pizzeria`, cityName), city: cityName },
+  ]
 }
 
 // Get places for a city, with fallback to generate realistic suggestions
@@ -147,15 +154,6 @@ export function getPlacesForCity(cityName: string, coordinates: { lat: number; l
     }
   }
   
-  // Fallback: generate generic but realistic places for the city
-  return swedishPlaces.default.map(place => ({
-    ...place,
-    name: place.name,
-    city: cityName,
-    coordinates: {
-      lat: coordinates.lat + (Math.random() - 0.5) * 0.02,
-      lng: coordinates.lng + (Math.random() - 0.5) * 0.02,
-    },
-    googleUrl: googleMapsUrl(place.name, cityName),
-  }))
+  // Fallback: generate named places specific to this city
+  return generatePlacesForCity(cityName, coordinates)
 }
